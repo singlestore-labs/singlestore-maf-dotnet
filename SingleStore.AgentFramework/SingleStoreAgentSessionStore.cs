@@ -61,6 +61,30 @@ public class SingleStoreAgentSessionStore : AgentSessionStore
     }
 
     /// <inheritdoc />
+    public override async ValueTask DeleteSessionAsync(
+        AIAgent agent,
+        AgentSessionStoreKey key,
+        CancellationToken cancellationToken = default)
+    {
+        if (agent is null)
+        {
+            throw new ArgumentNullException(nameof(agent));
+        }
+        if (key is null)
+        {
+            throw new ArgumentNullException(nameof(key));
+        }
+        
+        // TODO: create constant
+        var collection = this._vectorStore.GetCollection<string, SessionStoreItem>("MAFAgentSession");
+        // TODO: move to constructor?
+        await collection.EnsureCollectionExistsAsync(cancellationToken);
+        
+        await collection.DeleteAsync(GetSessionKey(agent, key),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public override async ValueTask<AgentSession?> GetSessionAsync(
         AIAgent agent,
         AgentSessionStoreKey key,
