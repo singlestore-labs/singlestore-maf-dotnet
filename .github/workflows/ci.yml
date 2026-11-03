@@ -41,7 +41,7 @@ jobs:
           - 3306:3306
 
     env:
-      SingleStore__ConnectionString: "Server=127.0.0.1;Port=3306;User ID=root;Password=${{ secrets.SINGLESTORE_PASSWORD }};"
+      ConnectionString: "Server=127.0.0.1;Port=3306;User ID=root;Password=${{ secrets.SINGLESTORE_PASSWORD }};"
 
     steps:
       - name: Check out repository
