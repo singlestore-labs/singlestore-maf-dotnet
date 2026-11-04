@@ -24,10 +24,13 @@ using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using SingleStore.AgentFramework;
 
-using var historyProvider = new SingleStoreChatHistoryProvider("<Connection String>")
-{
-    MaxMessagesToRetrieve = 20,
-};
+using var historyProvider = new SingleStoreChatHistoryProvider(
+    "<Connection String>",
+    _ => new SingleStoreChatHistoryProvider.State("<Session Key>"),
+    new SingleStoreChatHistoryProviderOptions
+    {
+        MaxMessagesToRetrieve = 20,
+    });
 
 AIAgent agent = chatClient.AsAIAgent(new ChatClientAgentOptions
 {
@@ -39,8 +42,28 @@ Where `<Connection String>` is a connection string to the SingleStore instance, 
 that [SingleStore .NET Connector](https://docs.singlestore.com/cloud/csharp/)
 expects, for example `Host=localhost;Port=3306;Database=db;Username=root;Password=secret`.
 
+The database named in the connection string must already exist. The provider creates the table on first use.
+The default table name is `MAFChatHistory`. Set `TableName` on `SingleStoreChatHistoryProviderOptions` to use a different table:
+
+```csharp
+new SingleStoreChatHistoryProviderOptions
+{
+    TableName = "MyChatHistory",
+}
+```
+
+`<Session Key>` identifies the stored conversation. The same key reads and writes the same history,
+including when `RunAsync` is called without a session.
+
 `MaxMessagesToRetrieve` is the maximum number of messages returned to the agent. Only the newest messages are included.
 Leave it unset to return the full history.
+
+`ClearMessagesAsync` deletes the stored messages for one conversation and returns how many rows were removed.
+
+```csharp
+AgentSession session = await agent.CreateSessionAsync();
+int deleted = await historyProvider.ClearMessagesAsync(session);
+```
 
 See [SingleStoreChatHistoryProviderSample](SingleStore.AgentFramework.Samples/SingleStoreChatHistoryProviderSample.cs)
 for a usage example.

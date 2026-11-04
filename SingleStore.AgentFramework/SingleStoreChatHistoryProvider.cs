@@ -3,61 +3,63 @@ using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
 using SingleStore.SemanticKernel;
+using SingleStoreConnector;
 
 namespace SingleStore.AgentFramework;
 
+/// <summary>
+/// Stores an agent's chat history in SingleStore and returns it on later turns.
+/// </summary>
 public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDisposable
 {
     private readonly ProviderSessionState<State> _sessionState;
     private readonly SingleStoreVectorStore _vectorStore;
     private readonly VectorStoreCollection<string, ChatHistoryItem> _collection;
     private readonly SemaphoreSlim _collectionInitializationLock = new(1, 1);
+    private readonly int? _maxMessagesToRetrieve;
 
-    private int? _maxMessagesToRetrieve;
     private volatile bool _collectionInitialized;
 
     /// <summary>
-    /// Gets or sets the maximum number of messages to retrieve from the provider.
-    /// This helps prevent exceeding LLM context windows in long conversations.
-    /// Default is null (no limit). When set, only the most recent messages are returned.
+    /// Initializes a new instance of the <see cref="SingleStoreChatHistoryProvider"/> class.
     /// </summary>
-    public int? MaxMessagesToRetrieve
-    {
-        get => _maxMessagesToRetrieve;
-        set
-        {
-            if (value < 0)
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), $"{nameof(MaxMessagesToRetrieve)} must be greater than or equal to 0.");
-            }
-
-            _maxMessagesToRetrieve = value;
-        }
-    }
-
+    /// <param name="connectionString">The SingleStore connection string.</param>
+    /// <param name="stateInitializer">
+    /// A delegate that creates the provider state the first time a session has none.
+    /// The returned <see cref="State.SessionDbKey"/> identifies the stored conversation and must stay stable across turns.
+    /// </param>
+    /// <param name="options">Optional configuration options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionString"/> or <paramref name="stateInitializer"/> is <see langword="null"/>.</exception>
     public SingleStoreChatHistoryProvider(
         string connectionString,
-        Func<AgentSession?, State>? stateInitializer = null,
-        string? stateKey = null)
+        Func<AgentSession?, State> stateInitializer,
+        SingleStoreChatHistoryProviderOptions? options = null)
+        : base(options?.ProvideOutputMessageFilter, options?.StoreInputRequestMessageFilter, options?.StoreInputResponseMessageFilter)
     {
         if (connectionString == null)
         {
             throw new ArgumentNullException(nameof(connectionString));
         }
+        if (stateInitializer == null)
+        {
+            throw new ArgumentNullException(nameof(stateInitializer));
+        }
         
         _sessionState = new ProviderSessionState<State>(
-            stateInitializer ?? (_ => new State(Guid.NewGuid().ToString("N"))),
-            stateKey ?? nameof(SingleStoreChatHistoryProvider));
+            stateInitializer,
+            options?.StateKey ?? nameof(SingleStoreChatHistoryProvider));
         _vectorStore = new SingleStoreVectorStore(Utils.AddConnectionAttributes(connectionString));
-        _collection = _vectorStore.GetCollection<string, ChatHistoryItem>("MAFChatHistory");
+        _collection = _vectorStore.GetCollection<string, ChatHistoryItem>(options?.TableName ?? SingleStoreChatHistoryProviderOptions.DefaultTableName);
+        _maxMessagesToRetrieve = options?.MaxMessagesToRetrieve;
     }
 
     /// <inheritdoc />
     public override IReadOnlyList<string> StateKeys => [_sessionState.StateKey];
 
+    /// <inheritdoc />
     protected override async ValueTask<IEnumerable<ChatMessage>> ProvideChatHistoryAsync(InvokingContext context, CancellationToken cancellationToken = default)
     {
-        if (MaxMessagesToRetrieve == 0)
+        if (_maxMessagesToRetrieve == 0)
         {
             return [];
         }
@@ -68,7 +70,7 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
         var records = await _collection
             .GetAsync(
                 x => x.SessionId == state.SessionDbKey, 
-                MaxMessagesToRetrieve ?? int.MaxValue,
+                _maxMessagesToRetrieve ?? int.MaxValue,
                 new() { OrderBy = x => x.Descending(y => y.BatchTimestamp).Descending(y => y.BatchId) },
                 cancellationToken)
             .ToListAsync(cancellationToken);
@@ -78,6 +80,7 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
         return messages;
     }
 
+    /// <inheritdoc />
     protected override async ValueTask StoreChatHistoryAsync(InvokedContext context, CancellationToken cancellationToken = default)
     {
         var state = _sessionState.GetOrInitializeState(context.Session);
@@ -85,7 +88,6 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
         await EnsureCollectionExistsAsync(cancellationToken);
 
         var allNewMessages = context.RequestMessages.Concat(context.ResponseMessages ?? []);
-
         int batchId = 0;
         DateTimeOffset? batchTimestamp = DateTimeOffset.UtcNow;
         var items = allNewMessages.Select(x => new ChatHistoryItem
@@ -96,7 +98,38 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
             SessionId = state.SessionDbKey,
             SerializedMessage = JsonSerializer.Serialize(x)
         }).ToList();
+
+        if (items.Count == 0)
+        {
+            return;
+        }
+
         await _collection.UpsertAsync(items, cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes all messages in this conversation.
+    /// This is an additional utility method beyond the base contract.
+    /// </summary>
+    /// <param name="session">The agent session to get state from.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of messages deleted.</returns>
+    public async Task<int> ClearMessagesAsync(AgentSession? session, CancellationToken cancellationToken = default)
+    {
+        var state = _sessionState.GetOrInitializeState(session);
+        await EnsureCollectionExistsAsync(cancellationToken);
+
+        // TODO: Implement filtered DeleteAsync at the Semantic Kernel layer.
+        var metadata = (VectorStoreCollectionMetadata)_collection.GetService(typeof(VectorStoreCollectionMetadata))!;
+        var dataSource = (SingleStoreDataSource)_collection.GetService(typeof(SingleStoreDataSource))!;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            $"DELETE FROM {Utils.QuoteIdentifier(metadata.VectorStoreName!)}.{Utils.QuoteIdentifier(metadata.CollectionName!)} WHERE {Utils.QuoteIdentifier(nameof(ChatHistoryItem.SessionId))} = @sessionId";
+        command.Parameters.AddWithValue("@sessionId", state.SessionDbKey);
+
+        return await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private async Task EnsureCollectionExistsAsync(CancellationToken cancellationToken)
@@ -109,6 +142,11 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
         await _collectionInitializationLock.WaitAsync(cancellationToken);
         try
         {
+            if (_collectionInitialized)
+            {
+                return;
+            }
+
             await _collection.EnsureCollectionExistsAsync(cancellationToken);
             _collectionInitialized = true;
         }
@@ -118,6 +156,7 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
         }
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         _collectionInitializationLock.Dispose();
@@ -126,15 +165,23 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
     }
 
     /// <summary>
-    /// Represents the per-session state stored in the <see cref="AgentSession.StateBag"/>.
+    /// Represents the per-session state of a <see cref="SingleStoreChatHistoryProvider"/> stored in the <see cref="AgentSession.StateBag"/>.
     /// </summary>
     public sealed class State
     {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="State"/> class.
+        /// </summary>
+        /// <param name="sessionDbKey">The key that identifies the stored conversation.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="sessionDbKey"/> is <see langword="null"/>.</exception>
         public State(string sessionDbKey)
         {
             this.SessionDbKey = sessionDbKey ?? throw new ArgumentNullException(nameof(sessionDbKey));
         }
 
+        /// <summary>
+        /// Gets the key that identifies the stored conversation.
+        /// </summary>
         public string SessionDbKey { get; }
     }
 

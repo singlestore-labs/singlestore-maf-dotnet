@@ -34,6 +34,7 @@
 //
 // The first turn tells the agent your name. The second turn asks what it remembers.
 // That answer comes from messages stored in the MAFChatHistory table.
+// ClearMessagesAsync then deletes those rows, and the third turn runs with an empty history.
 
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -48,8 +49,11 @@ internal static class SingleStoreChatHistoryProviderSample
         var endpoint = Environment.GetEnvironmentVariable("OLLAMA_ENDPOINT") ?? "http://localhost:11434";
         var modelName = Environment.GetEnvironmentVariable("OLLAMA_MODEL_NAME") ?? "qwen2.5:3b";
         var connectionString = Environment.GetEnvironmentVariable("ConnectionString") ?? "Host=localhost;Port=3306;Username=root;Password=password;Database=db";
+        var sessionDbKey = Guid.NewGuid().ToString("N");
 
-        using var historyProvider = new SingleStoreChatHistoryProvider(connectionString);
+        using var historyProvider = new SingleStoreChatHistoryProvider(
+            connectionString,
+            _ => new SingleStoreChatHistoryProvider.State(sessionDbKey));
         AIAgent agent = new OllamaApiClient(new Uri(endpoint), modelName)
             .AsAIAgent(new ChatClientAgentOptions
             {
@@ -60,6 +64,10 @@ internal static class SingleStoreChatHistoryProviderSample
         AgentSession session = await agent.CreateSessionAsync();
 
         Console.WriteLine(await agent.RunAsync("My name is Alice and I love hiking.", session));
+        Console.WriteLine(await agent.RunAsync("What do you remember about me?", session));
+
+        var deleted = await historyProvider.ClearMessagesAsync(session);
+        Console.WriteLine($"Deleted {deleted} stored messages.");
         Console.WriteLine(await agent.RunAsync("What do you remember about me?", session));
     }
 }

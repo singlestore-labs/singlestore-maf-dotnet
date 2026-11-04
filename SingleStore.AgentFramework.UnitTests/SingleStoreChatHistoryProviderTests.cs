@@ -11,15 +11,24 @@ public sealed class SingleStoreChatHistoryProviderTests
     [Fact]
     public void Constructor_NullConnectionString_Throws()
     {
-        var exception = Assert.Throws<ArgumentNullException>(() => new SingleStoreChatHistoryProvider(null!));
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new SingleStoreChatHistoryProvider(null!, _ => new SingleStoreChatHistoryProvider.State("session")));
 
         Assert.Equal("connectionString", exception.ParamName);
     }
-    
+
+    [Fact]
+    public void Constructor_NullStateInitializer_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => new SingleStoreChatHistoryProvider(ConnectionString, null!));
+
+        Assert.Equal("stateInitializer", exception.ParamName);
+    }
+
     [Fact]
     public void StateKeys_ReturnsProviderName()
     {
-        using var provider = new SingleStoreChatHistoryProvider(ConnectionString);
+        using var provider = CreateProvider();
 
         var key = Assert.Single(provider.StateKeys);
 
@@ -29,7 +38,7 @@ public sealed class SingleStoreChatHistoryProviderTests
     [Fact]
     public void StateKeys_WithCustomKey_ReturnsCustomKey()
     {
-        using var provider = new SingleStoreChatHistoryProvider(ConnectionString, stateKey: "custom_key");
+        using var provider = CreateProvider(new SingleStoreChatHistoryProviderOptions { StateKey = "custom_key" });
 
         var key = Assert.Single(provider.StateKeys);
 
@@ -47,9 +56,9 @@ public sealed class SingleStoreChatHistoryProviderTests
     [Fact]
     public void MaxMessagesToRetrieve_NegativeValue_Throws()
     {
-        using var provider = new SingleStoreChatHistoryProvider(ConnectionString);
+        var options = new SingleStoreChatHistoryProviderOptions();
 
-        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => provider.MaxMessagesToRetrieve = -1);
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxMessagesToRetrieve = -1);
 
         Assert.Equal("value", exception.ParamName);
     }
@@ -57,8 +66,7 @@ public sealed class SingleStoreChatHistoryProviderTests
     [Fact]
     public async Task InvokingAsync_ZeroMaxMessagesToRetrieve_ReturnsRequestMessagesAsync()
     {
-        using var provider = new SingleStoreChatHistoryProvider("Host=invalid;Database=testdb;");
-        provider.MaxMessagesToRetrieve = 0;
+        using var provider = CreateProvider(new SingleStoreChatHistoryProviderOptions { MaxMessagesToRetrieve = 0 });
         var request = new ChatMessage(ChatRole.User, "hello");
 
         var messages = await provider.InvokingAsync(CreateInvokingContext([request]));
@@ -66,6 +74,9 @@ public sealed class SingleStoreChatHistoryProviderTests
         var message = Assert.Single(messages);
         Assert.Equal("hello", message.Text);
     }
+
+    private static SingleStoreChatHistoryProvider CreateProvider(SingleStoreChatHistoryProviderOptions? options = null) =>
+        new(ConnectionString, _ => new SingleStoreChatHistoryProvider.State("session"), options);
 
     private static ChatHistoryProvider.InvokingContext CreateInvokingContext(IEnumerable<ChatMessage>? requestMessages = null)
     {

@@ -20,4 +20,10 @@ internal static class Utils
         return builder.ConnectionString;
     }
 
+    private static readonly SingleStoreCommandBuilder CommandBuilder = new ();
+
+    internal static string QuoteIdentifier(string identifier)
+    {
+        return CommandBuilder.QuoteIdentifier(identifier);
+    }
 }
