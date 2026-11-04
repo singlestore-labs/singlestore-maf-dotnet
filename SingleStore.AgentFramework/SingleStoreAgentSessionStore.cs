@@ -1,0 +1,178 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.VectorData;
+
+namespace SingleStore.AgentFramework;
+
+/// <summary>
+/// Stores agent sessions in SingleStore so a later request can resume them.
+/// </summary>
+[Experimental("MAAI001")]
+public class SingleStoreAgentSessionStore : AgentSessionStore, IDisposable
+{
+
+    private readonly SingleStoreTable<SessionStoreItem> _table;
+    private readonly string _agentNamespace;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SingleStoreAgentSessionStore"/> class.
+    /// </summary>
+    /// <param name="connectionString">The SingleStore connection string.</param>
+    /// <param name="agentNamespace">
+    /// A stable name that identifies the agent across restarts. Sessions saved with one namespace are not visible under another.
+    /// </param>
+    /// <param name="options">Optional configuration options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionString"/> or <paramref name="agentNamespace"/> is <see langword="null"/>.</exception>
+    public SingleStoreAgentSessionStore(string connectionString, string agentNamespace, SingleStoreAgentSessionStoreOptions? options)
+    {
+        if (connectionString == null)
+        {
+            throw new ArgumentNullException(nameof(connectionString));
+        }
+        if (agentNamespace == null)
+        {
+            throw new ArgumentNullException(nameof(agentNamespace));
+        }
+
+        _table = new SingleStoreTable<SessionStoreItem>(connectionString, options?.TableName ?? SingleStoreAgentSessionStoreOptions.DefaultTableName);
+        _agentNamespace = agentNamespace;
+    }
+
+    /// <inheritdoc />
+    public override async ValueTask SaveSessionAsync(
+        AIAgent agent,
+        AgentSessionStoreKey key,
+        AgentSession session,
+        CancellationToken cancellationToken = default)
+    {
+        if (agent is null)
+        {
+            throw new ArgumentNullException(nameof(agent));
+        }
+        if (key is null)
+        {
+            throw new ArgumentNullException(nameof(key));
+        }
+        if (session is null)
+        {
+            throw new ArgumentNullException(nameof(session));
+        }
+
+        var collection = await _table.GetCollectionAsync(cancellationToken);
+        
+        JsonElement serializedSession = await agent.SerializeSessionAsync(session, cancellationToken: cancellationToken).ConfigureAwait(false);
+        await collection.UpsertAsync(new SessionStoreItem 
+            { 
+                SessionKey = GetSessionKey(key), 
+                Session = serializedSession.GetRawText() 
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public override async ValueTask DeleteSessionAsync(
+        AIAgent agent,
+        AgentSessionStoreKey key,
+        CancellationToken cancellationToken = default)
+    {
+        if (agent is null)
+        {
+            throw new ArgumentNullException(nameof(agent));
+        }
+        if (key is null)
+        {
+            throw new ArgumentNullException(nameof(key));
+        }
+        
+        var collection = await _table.GetCollectionAsync(cancellationToken);
+        
+        await collection.DeleteAsync(GetSessionKey(key),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public override async ValueTask<AgentSession?> GetSessionAsync(
+        AIAgent agent,
+        AgentSessionStoreKey key,
+        CancellationToken cancellationToken = default)
+    {
+        if (agent is null)
+        {
+            throw new ArgumentNullException(nameof(agent));
+        }
+        if (key is null)
+        {
+            throw new ArgumentNullException(nameof(key));
+        }
+
+        var collection = await _table.GetCollectionAsync(cancellationToken);
+        var sessionKey = GetSessionKey(key);
+        
+        var session = await collection
+            .GetAsync(sessionKey, null, cancellationToken);
+
+        if (session is null)
+        {
+            return null;
+        }
+        using JsonDocument document = JsonDocument.Parse(session.Session);
+        return await agent.DeserializeSessionAsync(document.RootElement, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private string GetSessionKey(AgentSessionStoreKey key)
+    {
+        StringBuilder builder = new();
+        AppendComponent(builder, 'a', _agentNamespace);
+        AppendComponent(builder, 's', key.SessionId);
+        if (key.Partitions is not null)
+        {
+            foreach (KeyValuePair<string, string> partition in key.Partitions)
+            {
+                AppendComponent(builder, 'n', partition.Key);
+                AppendComponent(builder, 'v', partition.Value);
+            }
+        }
+        builder.Length--;
+        return ComputeKey(builder.ToString());
+    }
+
+    private static string ComputeKey(string value)
+    {
+        using SHA256 sha256 = SHA256.Create();
+        byte[] hash = sha256.ComputeHash(Encoding.UTF8.GetBytes(value));
+        char[] result = new char[hash.Length * 2];
+        for (int index = 0; index < hash.Length; index++)
+        {
+            byte valueByte = hash[index];
+            result[index * 2] = ToHexChar(valueByte >> 4);
+            result[(index * 2) + 1] = ToHexChar(valueByte & 0x0F);
+        }
+
+        return new string(result);
+    }
+
+    private static char ToHexChar(int value)
+        => (char)(value < 10 ? '0' + value : 'A' + value - 10);
+
+    private static void AppendComponent(StringBuilder builder, char prefix, string value)
+        => builder.Append(prefix).Append(value.Length).Append(':').Append(value).Append('|');
+    
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _table.Dispose();
+    }
+
+    /// <summary>
+    /// The data structure used to store session store items in the vector store.
+    /// </summary>
+    private sealed class SessionStoreItem
+    {
+        [VectorStoreKey] public string? SessionKey { get; set; }
+        
+        [VectorStoreData] public required string Session { get; set; }
+    }
+}

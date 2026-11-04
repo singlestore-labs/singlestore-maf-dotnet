@@ -64,6 +64,46 @@ int deleted = await historyProvider.ClearMessagesAsync(session);
 
 See [SingleStoreChatHistoryProviderSample](SingleStore.AgentFramework.Samples/SingleStoreChatHistoryProviderSample.cs) for a usage example.
 
+## Agent session store
+
+`SingleStoreAgentSessionStore` stores an agent session in SingleStore so a later request can resume it.
+
+You can pass it to `AIHostAgent`. The host loads the session for a conversation, runs the agent, and saves the session again. The agent's default in-memory chat history is kept in the session, so saving the session also saves those messages.
+
+```csharp
+using Microsoft.Agents.AI;
+using Microsoft.Agents.AI.Hosting;
+using SingleStore.AgentFramework;
+
+using var store = new SingleStoreAgentSessionStore("<Connection String>", "support-agent", null);
+var agent = new AIHostAgent(innerAgent, store, "support-agent");
+
+AgentSession session = await agent.GetOrCreateSessionAsync(conversationId);
+await agent.RunAsync("My name is Alice.", session);
+await agent.SaveSessionAsync(conversationId, session);
+```
+
+Where `<Connection String>` has the same format as for the chat history provider. The database named in the connection string must already exist. The store creates the table on first use.
+The default table name is `MAFAgentSession`. Set `TableName` on `SingleStoreAgentSessionStoreOptions` to use a different table:
+
+```csharp
+new SingleStoreAgentSessionStoreOptions
+{
+    TableName = "MyAgentSessions",
+}
+```
+
+`agentNamespace` identifies the agent. Keep it the same across restarts, because the stored sessions are keyed by it. Each store instance serves one agent namespace.
+`conversationId` identifies one conversation. Use a different id for each conversation. The same id reads and writes the same session.
+
+`DeleteSessionAsync` removes the stored session for one conversation. A missing session is left unchanged:
+
+```csharp
+await store.DeleteSessionAsync(agent, new AgentSessionStoreKey(conversationId));
+```
+
+See [SingleStoreAgentSessionStoreSample](SingleStore.AgentFramework.Samples/SingleStoreAgentSessionStoreSample.cs) for a usage example.
+
 ## Release process
 
 Releasing a new version takes two steps.

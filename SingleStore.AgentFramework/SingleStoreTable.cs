@@ -1,0 +1,52 @@
+using Microsoft.Extensions.VectorData;
+using SingleStore.SemanticKernel;
+
+namespace SingleStore.AgentFramework;
+
+internal sealed class SingleStoreTable<TRecord> : IDisposable
+    where TRecord : class
+{
+    private readonly SingleStoreVectorStore _vectorStore;
+    private readonly SemaphoreSlim _collectionInitializationLock = new(1, 1);
+    private volatile bool _collectionInitialized;
+    private readonly VectorStoreCollection<string, TRecord> _collection;
+
+    public SingleStoreTable(string connectionString, string tableName)
+    {
+        _vectorStore = new SingleStoreVectorStore(Utils.AddConnectionAttributes(connectionString));
+        _collection = _vectorStore.GetCollection<string, TRecord>(tableName);
+    }
+
+    public async Task<VectorStoreCollection<string, TRecord>> GetCollectionAsync(CancellationToken cancellationToken)
+    {
+        if (_collectionInitialized)
+        {
+            return _collection;
+        }
+
+        await _collectionInitializationLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_collectionInitialized)
+            {
+                return _collection;
+            }
+
+            await _collection.EnsureCollectionExistsAsync(cancellationToken);
+            _collectionInitialized = true;
+            
+            return _collection;
+        }
+        finally
+        {
+            _collectionInitializationLock.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        _collectionInitializationLock.Dispose();
+        _collection.Dispose();
+        _vectorStore.Dispose();
+    }
+}

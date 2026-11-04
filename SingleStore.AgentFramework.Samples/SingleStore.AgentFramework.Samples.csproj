@@ -10,6 +10,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\SingleStore.AgentFramework\SingleStore.AgentFramework.csproj" />
+      <PackageReference Include="Microsoft.Agents.AI.Hosting" Version="1.26.0-preview.261023.1" />
       <PackageReference Include="OllamaSharp" Version="5.5.0" />
     </ItemGroup>
 
