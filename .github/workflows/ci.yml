@@ -75,7 +75,7 @@ jobs:
 
       - name: Start SingleStore
         run: |
-          python .github/scripts/s2ms_cluster.py start singlestoretest
+          python .github/scripts/s2ms_cluster.py start
           $endpoint = (Get-Content -Raw WORKSPACE_ENDPOINT_FILE).Trim()
           "ConnectionString=Server=$endpoint;Port=3306;User ID=admin;Password=$env:SINGLESTORE_PASSWORD;" |
           Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append

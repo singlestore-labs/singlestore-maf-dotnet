@@ -49,11 +49,12 @@ internal static class SingleStoreChatHistoryProviderSample
         var modelName = Environment.GetEnvironmentVariable("OLLAMA_MODEL_NAME") ?? "qwen2.5:3b";
         var connectionString = Environment.GetEnvironmentVariable("ConnectionString") ?? "Host=localhost;Port=3306;Username=root;Password=password;Database=db";
 
+        using var historyProvider = new SingleStoreChatHistoryProvider(connectionString);
         AIAgent agent = new OllamaApiClient(new Uri(endpoint), modelName)
             .AsAIAgent(new ChatClientAgentOptions
             {
                 ChatOptions = new() { Instructions = "You are a helpful assistant." },
-                ChatHistoryProvider = new SingleStoreChatHistoryProvider(connectionString),
+                ChatHistoryProvider = historyProvider
             });
 
         AgentSession session = await agent.CreateSessionAsync();

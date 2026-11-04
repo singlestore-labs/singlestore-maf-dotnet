@@ -45,15 +45,13 @@ public sealed class SingleStoreChatHistoryProviderTests
     }
 
     [Fact]
-    public async Task InvokingAsync_NegativeMaxMessagesToRetrieve_ThrowsAsync()
+    public void MaxMessagesToRetrieve_NegativeValue_Throws()
     {
         using var provider = new SingleStoreChatHistoryProvider(ConnectionString);
-        provider.MaxMessagesToRetrieve = -1;
 
-        var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => provider.InvokingAsync(CreateInvokingContext()).AsTask());
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => provider.MaxMessagesToRetrieve = -1);
 
-        Assert.Equal("MaxMessagesToRetrieve", exception.ParamName);
+        Assert.Equal("value", exception.ParamName);
     }
 
     [Fact]

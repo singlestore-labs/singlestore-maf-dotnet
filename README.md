@@ -10,7 +10,7 @@ This repository contains SingleStore integrations for the
 Add the SingleStore Microsoft Agent Framework integrations NuGet package to your project.
 
 ```dotnetcli
-dotnet add package SingleStore.SemanticKernel --prerelease
+dotnet add package SingleStore.AgentFramework --prerelease
 ```
 
 ## Chat history provider
@@ -24,12 +24,14 @@ using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using SingleStore.AgentFramework;
 
+using var historyProvider = new SingleStoreChatHistoryProvider("<Connection String>")
+{
+    MaxMessagesToRetrieve = 20,
+};
+
 AIAgent agent = chatClient.AsAIAgent(new ChatClientAgentOptions
 {
-    ChatHistoryProvider = new SingleStoreChatHistoryProvider("<Connection String>")
-    {
-        MaxMessagesToRetrieve = 20,
-    },
+    ChatHistoryProvider = historyProvider,
 });
 ```
 

@@ -11,13 +11,29 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
     private readonly ProviderSessionState<State> _sessionState;
     private readonly SingleStoreVectorStore _vectorStore;
     private readonly VectorStoreCollection<string, ChatHistoryItem> _collection;
+    private readonly SemaphoreSlim _collectionInitializationLock = new(1, 1);
+
+    private int? _maxMessagesToRetrieve;
+    private volatile bool _collectionInitialized;
 
     /// <summary>
     /// Gets or sets the maximum number of messages to retrieve from the provider.
     /// This helps prevent exceeding LLM context windows in long conversations.
     /// Default is null (no limit). When set, only the most recent messages are returned.
     /// </summary>
-    public int? MaxMessagesToRetrieve { get; set; }
+    public int? MaxMessagesToRetrieve
+    {
+        get => _maxMessagesToRetrieve;
+        set
+        {
+            if (value < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), $"{nameof(MaxMessagesToRetrieve)} must be greater than or equal to 0.");
+            }
+
+            _maxMessagesToRetrieve = value;
+        }
+    }
 
     public SingleStoreChatHistoryProvider(
         string connectionString,
@@ -41,17 +57,13 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
 
     protected override async ValueTask<IEnumerable<ChatMessage>> ProvideChatHistoryAsync(InvokingContext context, CancellationToken cancellationToken = default)
     {
-        if (MaxMessagesToRetrieve < 0)
-        {
-            throw new ArgumentOutOfRangeException("MaxMessagesToRetrieve", "MaxMessagesToRetrieve must be greater than or equal to 0.");
-        }
         if (MaxMessagesToRetrieve == 0)
         {
             return [];
         }
         
         var state = _sessionState.GetOrInitializeState(context.Session);
-        await _collection.EnsureCollectionExistsAsync(cancellationToken);
+        await EnsureCollectionExistsAsync(cancellationToken);
 
         var records = await _collection
             .GetAsync(
@@ -70,24 +82,45 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
     {
         var state = _sessionState.GetOrInitializeState(context.Session);
 
-        await _collection.EnsureCollectionExistsAsync(cancellationToken);
+        await EnsureCollectionExistsAsync(cancellationToken);
 
         var allNewMessages = context.RequestMessages.Concat(context.ResponseMessages ?? []);
 
         int batchId = 0;
         DateTimeOffset? batchTimestamp = DateTimeOffset.UtcNow;
-        await _collection.UpsertAsync(allNewMessages.Select(x => new ChatHistoryItem
+        var items = allNewMessages.Select(x => new ChatHistoryItem
         {
             Key = Guid.NewGuid().ToString(),
             BatchTimestamp = batchTimestamp,
             BatchId = batchId++,
             SessionId = state.SessionDbKey,
             SerializedMessage = JsonSerializer.Serialize(x)
-        }), cancellationToken);
+        }).ToList();
+        await _collection.UpsertAsync(items, cancellationToken);
+    }
+
+    private async Task EnsureCollectionExistsAsync(CancellationToken cancellationToken)
+    {
+        if (_collectionInitialized)
+        {
+            return;
+        }
+
+        await _collectionInitializationLock.WaitAsync(cancellationToken);
+        try
+        {
+            await _collection.EnsureCollectionExistsAsync(cancellationToken);
+            _collectionInitialized = true;
+        }
+        finally
+        {
+            _collectionInitializationLock.Release();
+        }
     }
 
     public void Dispose()
     {
+        _collectionInitializationLock.Dispose();
         _collection.Dispose();
         _vectorStore.Dispose();
     }
