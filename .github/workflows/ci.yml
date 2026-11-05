@@ -60,6 +60,8 @@ jobs:
 
   windows-tests:
     name: "Test Windows"
+    # Fork pull requests cannot access the secrets used to start SingleStore.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-latest
 
     env:

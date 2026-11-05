@@ -9,17 +9,24 @@
 //
 //    docker run -d --name singlestoredb-dev \
 //        -e ROOT_PASSWORD=password \
-//        -p 3306:3306 -p 8080:8080 \
+//        -p 127.0.0.1:3306:3306 -p 127.0.0.1:8080:8080 \
 //        ghcr.io/singlestore-labs/singlestoredb-dev:latest
 //
+//    Wait until the SingleStore health check is healthy, then create the database.
+//
+//    until [ "$(docker inspect -f '{{.State.Health.Status}}' singlestoredb-dev)" = "healthy" ]; do sleep 2; done
 //    docker exec singlestoredb-dev singlestore -ppassword -e "CREATE DATABASE IF NOT EXISTS db"
 //
 // 2. Start Ollama and download the model.
 //
-//    docker run -d --name ollama -p 11434:11434 ollama/ollama
+//    docker run -d --name ollama -p 127.0.0.1:11434:11434 ollama/ollama
+//
+//    Wait until the Ollama API responds, then download the model.
+//
+//    until curl -sf http://127.0.0.1:11434/api/tags; do sleep 2; done
 //    docker exec ollama ollama pull qwen2.5:3b
 //
-//    If Ollama is already installed on the machine, `ollama pull qwen2.5:3b` is enough.
+//    If Ollama is already installed on the machine, run the same API check, then `ollama pull qwen2.5:3b`.
 //
 // 3. Point the sample at both services. OLLAMA_ENDPOINT and OLLAMA_MODEL_NAME
 //    have defaults, so only ConnectionString is required.
