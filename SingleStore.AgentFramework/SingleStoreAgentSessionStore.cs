@@ -1,4 +1,6 @@
+#if NET8_0_OR_GREATER
 using System.Diagnostics.CodeAnalysis;
+#endif
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,7 +12,11 @@ namespace SingleStore.AgentFramework;
 /// <summary>
 /// Stores agent sessions in SingleStore so a later request can resume them.
 /// </summary>
+#if NET8_0_OR_GREATER
 [Experimental("MAAI001")]
+#else
+#pragma warning disable MAAI001 // ExperimentalAttribute is inaccessible on this target, so the diagnostic is suppressed directly.
+#endif
 public class SingleStoreAgentSessionStore : AgentSessionStore, IDisposable
 {
 
@@ -173,6 +179,6 @@ public class SingleStoreAgentSessionStore : AgentSessionStore, IDisposable
     {
         [VectorStoreKey] public string? SessionKey { get; set; }
         
-        [VectorStoreData] public required string Session { get; set; }
+        [VectorStoreData] public string Session { get; set; } = string.Empty;
     }
 }
