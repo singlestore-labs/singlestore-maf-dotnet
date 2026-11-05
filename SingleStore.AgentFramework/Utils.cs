@@ -8,6 +8,12 @@ internal static class Utils
     internal static string AddConnectionAttributes(string connectionString)
     {
         var builder = new SingleStoreConnectionStringBuilder(connectionString);
+
+        if (string.IsNullOrWhiteSpace(builder.Database))
+        {
+            throw new ArgumentException("The connection string must specify a database.", nameof(connectionString));
+        }
+
         if (!builder.ConnectionAttributes.Contains("_connector_name"))
         {
             if (builder.ConnectionAttributes.Length > 0)

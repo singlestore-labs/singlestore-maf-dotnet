@@ -1,11 +1,9 @@
 # SingleStore Microsoft Agent Framework integrations
 
-**Attention**: The code in this repository is intended for experimental use only and is not fully tested, documented, or
-supported by SingleStore. Visit the [SingleStore Forums](https://www.singlestore.com/forum/) to ask questions about this
-repository.
+**Attention**: The code in this repository is intended for experimental use only and is not fully tested, documented, or supported by SingleStore.
+Visit the [SingleStore Forums](https://www.singlestore.com/forum/) to ask questions about this repository.
 
-This repository contains SingleStore integrations for the
-[Microsoft Agent Framework](https://github.com/microsoft/agent-framework). 
+This repository contains SingleStore integrations for the [Microsoft Agent Framework](https://github.com/microsoft/agent-framework).
 
 Add the SingleStore Microsoft Agent Framework integrations NuGet package to your project.
 
@@ -26,7 +24,7 @@ using SingleStore.AgentFramework;
 
 using var historyProvider = new SingleStoreChatHistoryProvider(
     "<Connection String>",
-    _ => new SingleStoreChatHistoryProvider.State("<Session Key>"),
+    _ => new SingleStoreChatHistoryProvider.State(conversationId),
     new SingleStoreChatHistoryProviderOptions
     {
         MaxMessagesToRetrieve = 20,
@@ -38,9 +36,7 @@ AIAgent agent = chatClient.AsAIAgent(new ChatClientAgentOptions
 });
 ```
 
-Where `<Connection String>` is a connection string to the SingleStore instance, in the format
-that [SingleStore .NET Connector](https://docs.singlestore.com/cloud/csharp/)
-expects, for example `Host=localhost;Port=3306;Database=db;Username=root;Password=secret`.
+Where `<Connection String>` is a connection string to the SingleStore instance, in the format that [SingleStore .NET Connector](https://docs.singlestore.com/cloud/csharp/) expects, for example `Host=localhost;Port=3306;Database=db;Username=root;Password=secret`.
 
 The database named in the connection string must already exist. The provider creates the table on first use.
 The default table name is `MAFChatHistory`. Set `TableName` on `SingleStoreChatHistoryProviderOptions` to use a different table:
@@ -52,8 +48,9 @@ new SingleStoreChatHistoryProviderOptions
 }
 ```
 
-`<Session Key>` identifies the stored conversation. The same key reads and writes the same history,
-including when `RunAsync` is called without a session.
+`conversationId` identifies the stored conversation.
+The key should be unique per conversation: the initializer runs once for each new session that has no state yet, and one provider instance usually serves many sessions.
+The same key reads and writes the same history, including when `RunAsync` is called without a session.
 
 `MaxMessagesToRetrieve` is the maximum number of messages returned to the agent. Only the newest messages are included.
 Leave it unset to return the full history.
@@ -65,8 +62,7 @@ AgentSession session = await agent.CreateSessionAsync();
 int deleted = await historyProvider.ClearMessagesAsync(session);
 ```
 
-See [SingleStoreChatHistoryProviderSample](SingleStore.AgentFramework.Samples/SingleStoreChatHistoryProviderSample.cs)
-for a usage example.
+See [SingleStoreChatHistoryProviderSample](SingleStore.AgentFramework.Samples/SingleStoreChatHistoryProviderSample.cs) for a usage example.
 
 ## Release process
 
@@ -81,20 +77,14 @@ git tag v1.0.1
 git push origin v1.0.1
 ```
 
-The package version is derived from the tag (the leading `v` is stripped). This triggers
-the [CI workflow](.github/workflows/ci.yml), which:
+The package version is derived from the tag (the leading `v` is stripped). This triggers the [CI workflow](.github/workflows/ci.yml), which:
 
 - Runs the test matrix
 - Builds the connector with the release version
 - Signs `SingleStore.AgentFramework.dll` with Azure Artifact Signing
-- Packs the signed assemblies into a NuGet package and publishes it
-  to [NuGet.org](https://www.nuget.org/packages/SingleStore.AgentFramework)
-- Creates a
-  draft [GitHub Release](https://github.com/singlestore-labs/singlestore-maf-dotnet/releases)
-  with auto-generated release notes and the package (`SingleStore.AgentFramework.<version>.nupkg`)
+- Packs the signed assemblies into a NuGet package and publishes it to [NuGet.org](https://www.nuget.org/packages/SingleStore.AgentFramework)
+- Creates a draft [GitHub Release](https://github.com/singlestore-labs/singlestore-maf-dotnet/releases) with auto-generated release notes and the package (`SingleStore.AgentFramework.<version>.nupkg`)
 
 ### 2. Publish the draft release
 
-After the workflow succeeds, open the
-[Releases page](https://github.com/singlestore-labs/singlestore-maf-dotnet/releases), review the
-draft release for the new tag (edit the notes if needed), and click **Publish release**.
+After the workflow succeeds, open the [Releases page](https://github.com/singlestore-labs/singlestore-maf-dotnet/releases), review the draft release for the new tag (edit the notes if needed), and click **Publish release**.

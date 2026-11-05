@@ -42,4 +42,16 @@ public class UtilsTests
         Assert.Contains("_connector_version:", attributes);
         Assert.Contains("_product_version:", attributes);
     }
+
+    [Theory]
+    [InlineData("Host=localhost;")]
+    [InlineData("Host=localhost;Database=;")]
+    [InlineData("Host=localhost;Database=   ;")]
+    public void AddConnectionAttributes_WithoutDatabase_Throws(string connectionString)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => Utils.AddConnectionAttributes(connectionString));
+
+        Assert.Equal("connectionString", exception.ParamName);
+        Assert.StartsWith("The connection string must specify a database.", exception.Message);
+    }
 }
