@@ -60,7 +60,7 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
         }
         
         var state = _sessionState.GetOrInitializeState(context.Session);
-        var collection = await _table.GetCollectionAsync(cancellationToken);
+        var collection = await _table.GetCollectionAsync(cancellationToken).ConfigureAwait(false);
 
         var records = await collection
             .GetAsync(
@@ -68,7 +68,7 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
                 _maxMessagesToRetrieve ?? int.MaxValue,
                 new() { OrderBy = x => x.Descending(y => y.BatchTimestamp).Descending(y => y.BatchId) },
                 cancellationToken)
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
 
         var messages = records.ConvertAll(x => JsonSerializer.Deserialize<ChatMessage>(x.SerializedMessage!)!);
         messages.Reverse();
@@ -79,7 +79,7 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
     protected override async ValueTask StoreChatHistoryAsync(InvokedContext context, CancellationToken cancellationToken = default)
     {
         var state = _sessionState.GetOrInitializeState(context.Session);
-        var collection = await _table.GetCollectionAsync(cancellationToken);
+        var collection = await _table.GetCollectionAsync(cancellationToken).ConfigureAwait(false);
 
         var allNewMessages = context.RequestMessages.Concat(context.ResponseMessages ?? []);
         int batchId = 0;
@@ -98,7 +98,7 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
             return;
         }
 
-        await collection.UpsertAsync(items, cancellationToken);
+        await collection.UpsertAsync(items, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -111,19 +111,19 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
     public async Task<int> ClearMessagesAsync(AgentSession? session, CancellationToken cancellationToken = default)
     {
         var state = _sessionState.GetOrInitializeState(session);
-        var collection = await _table.GetCollectionAsync(cancellationToken);
+        var collection = await _table.GetCollectionAsync(cancellationToken).ConfigureAwait(false);
 
         // TODO: Implement filtered DeleteAsync at the Semantic Kernel layer.
         var metadata = (VectorStoreCollectionMetadata)collection.GetService(typeof(VectorStoreCollectionMetadata))!;
         var dataSource = (SingleStoreDataSource)collection.GetService(typeof(SingleStoreDataSource))!;
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText =
             $"DELETE FROM {Utils.QuoteIdentifier(metadata.VectorStoreName!)}.{Utils.QuoteIdentifier(metadata.CollectionName!)} WHERE {Utils.QuoteIdentifier(nameof(ChatHistoryItem.SessionId))} = @sessionId";
         command.Parameters.AddWithValue("@sessionId", state.SessionDbKey);
 
-        return await command.ExecuteNonQueryAsync(cancellationToken);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

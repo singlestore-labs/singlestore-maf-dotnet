@@ -24,7 +24,7 @@ internal sealed class SingleStoreTable<TRecord> : IDisposable
             return _collection;
         }
 
-        await _collectionInitializationLock.WaitAsync(cancellationToken);
+        await _collectionInitializationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (_collectionInitialized)
@@ -32,7 +32,7 @@ internal sealed class SingleStoreTable<TRecord> : IDisposable
                 return _collection;
             }
 
-            await _collection.EnsureCollectionExistsAsync(cancellationToken);
+            await _collection.EnsureCollectionExistsAsync(cancellationToken).ConfigureAwait(false);
             _collectionInitialized = true;
             
             return _collection;

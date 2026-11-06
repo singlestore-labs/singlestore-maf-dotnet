@@ -76,7 +76,7 @@ using Microsoft.Agents.AI.Hosting;
 using SingleStore.AgentFramework;
 
 using var store = new SingleStoreAgentSessionStore("<Connection String>", "support-agent", null);
-var agent = new AIHostAgent(innerAgent, store, "support-agent");
+var agent = new AIHostAgent(innerAgent, store, "host-identity");
 
 AgentSession session = await agent.GetOrCreateSessionAsync(conversationId);
 await agent.RunAsync("My name is Alice.", session);

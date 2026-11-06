@@ -17,7 +17,7 @@ namespace SingleStore.AgentFramework;
 #else
 #pragma warning disable MAAI001 // ExperimentalAttribute is inaccessible on this target, so the diagnostic is suppressed directly.
 #endif
-public class SingleStoreAgentSessionStore : AgentSessionStore, IDisposable
+public sealed class SingleStoreAgentSessionStore : AgentSessionStore, IDisposable
 {
 
     private readonly SingleStoreTable<SessionStoreItem> _table;
@@ -31,16 +31,17 @@ public class SingleStoreAgentSessionStore : AgentSessionStore, IDisposable
     /// A stable name that identifies the agent across restarts. Sessions saved with one namespace are not visible under another.
     /// </param>
     /// <param name="options">Optional configuration options.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="connectionString"/> or <paramref name="agentNamespace"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionString"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="agentNamespace"/> is <see langword="null"/>, empty, or whitespace.</exception>
     public SingleStoreAgentSessionStore(string connectionString, string agentNamespace, SingleStoreAgentSessionStoreOptions? options)
     {
         if (connectionString == null)
         {
             throw new ArgumentNullException(nameof(connectionString));
         }
-        if (agentNamespace == null)
+        if (string.IsNullOrWhiteSpace(agentNamespace))
         {
-            throw new ArgumentNullException(nameof(agentNamespace));
+            throw new ArgumentException("The agent namespace cannot be empty or whitespace.", nameof(agentNamespace));
         }
 
         _table = new SingleStoreTable<SessionStoreItem>(connectionString, options?.TableName ?? SingleStoreAgentSessionStoreOptions.DefaultTableName);
@@ -67,13 +68,15 @@ public class SingleStoreAgentSessionStore : AgentSessionStore, IDisposable
             throw new ArgumentNullException(nameof(session));
         }
 
-        var collection = await _table.GetCollectionAsync(cancellationToken);
+        var collection = await _table.GetCollectionAsync(cancellationToken).ConfigureAwait(false);
         
         JsonElement serializedSession = await agent.SerializeSessionAsync(session, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await collection.UpsertAsync(new SessionStoreItem 
-            { 
-                SessionKey = GetSessionKey(key), 
-                Session = serializedSession.GetRawText() 
+        await collection.UpsertAsync(new SessionStoreItem
+            {
+                SessionKey = GetSessionKey(key),
+                AgentNamespace = _agentNamespace,
+                UpdatedAt = DateTimeOffset.UtcNow,
+                Session = serializedSession.GetRawText()
             },
             cancellationToken).ConfigureAwait(false);
     }
@@ -93,7 +96,7 @@ public class SingleStoreAgentSessionStore : AgentSessionStore, IDisposable
             throw new ArgumentNullException(nameof(key));
         }
         
-        var collection = await _table.GetCollectionAsync(cancellationToken);
+        var collection = await _table.GetCollectionAsync(cancellationToken).ConfigureAwait(false);
         
         await collection.DeleteAsync(GetSessionKey(key),
             cancellationToken).ConfigureAwait(false);
@@ -114,11 +117,11 @@ public class SingleStoreAgentSessionStore : AgentSessionStore, IDisposable
             throw new ArgumentNullException(nameof(key));
         }
 
-        var collection = await _table.GetCollectionAsync(cancellationToken);
+        var collection = await _table.GetCollectionAsync(cancellationToken).ConfigureAwait(false);
         var sessionKey = GetSessionKey(key);
         
         var session = await collection
-            .GetAsync(sessionKey, null, cancellationToken);
+            .GetAsync(sessionKey, null, cancellationToken).ConfigureAwait(false);
 
         if (session is null)
         {
@@ -178,7 +181,14 @@ public class SingleStoreAgentSessionStore : AgentSessionStore, IDisposable
     private sealed class SessionStoreItem
     {
         [VectorStoreKey] public string? SessionKey { get; set; }
-        
+
+        [VectorStoreData(IsIndexed = true)] public string AgentNamespace { get; set; } = string.Empty;
+
+        [VectorStoreData(IsIndexed = true)] public DateTimeOffset UpdatedAt { get; set; }
+
         [VectorStoreData] public string Session { get; set; } = string.Empty;
     }
 }
+#if !NET8_0_OR_GREATER
+#pragma warning restore MAAI001
+#endif

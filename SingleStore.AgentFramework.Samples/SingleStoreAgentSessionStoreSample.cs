@@ -61,6 +61,7 @@ internal static class SingleStoreAgentSessionStoreSample
         var modelName = Environment.GetEnvironmentVariable("OLLAMA_MODEL_NAME") ?? "qwen2.5:3b";
         var connectionString = Environment.GetEnvironmentVariable("ConnectionString") ?? "Host=localhost;Port=3306;Username=root;Password=password;Database=db";
         const string agentNamespace = "sample-agent";
+        const string hostIdentity = "host-identity";
         var conversationId = Guid.NewGuid().ToString("N");
 
         using var store = new SingleStoreAgentSessionStore(connectionString, agentNamespace, null);
@@ -71,7 +72,7 @@ internal static class SingleStoreAgentSessionStoreSample
                     ChatOptions = new() { Instructions = "You are a helpful assistant." },
                 }),
             store,
-            agentNamespace);
+            hostIdentity);
 
         AgentSession session = await agent.GetOrCreateSessionAsync(conversationId);
         Console.WriteLine(await agent.RunAsync("My name is Alice and I love hiking.", session));

@@ -15,12 +15,16 @@ public sealed class SingleStoreAgentSessionStoreTests
         Assert.Equal("connectionString", exception.ParamName);
     }
 
-    [Fact]
-    public void Constructor_NullAgentNamespace_Throws()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Constructor_MissingAgentNamespace_Throws(string? agentNamespace)
     {
-        var exception = Assert.Throws<ArgumentNullException>(() => new SingleStoreAgentSessionStore(ConnectionString, null!, null));
+        var exception = Assert.Throws<ArgumentException>(() => new SingleStoreAgentSessionStore(ConnectionString, agentNamespace!, null));
 
         Assert.Equal("agentNamespace", exception.ParamName);
+        Assert.StartsWith("The agent namespace cannot be empty or whitespace.", exception.Message);
     }
 
     [Fact]

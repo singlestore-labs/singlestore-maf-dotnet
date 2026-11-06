@@ -1,5 +1,6 @@
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
+using SingleStoreConnector;
 
 namespace SingleStore.AgentFramework.ConformanceTests;
 
@@ -22,6 +23,34 @@ public sealed class SingleStoreAgentSessionStoreTests : ConformanceTestBase
 
         Assert.NotNull(restored);
         Assert.Equal("saved", restored.StateBag.GetValue<string>("marker"));
+    }
+
+    [Fact]
+    public async Task SaveSessionAsync_StoresIndexedNamespaceAndUpdatedAtAsync()
+    {
+        AIAgent agent = new ChatClientAgent(new NotInvokedChatClient(), name: "assistant");
+        const string tableName = "SaveSessionAsync_StoresIndexedNamespaceAndUpdatedAtAsync";
+        using var store = new SingleStoreAgentSessionStore(
+            ConnectionString,
+            "agent",
+            new SingleStoreAgentSessionStoreOptions { TableName = tableName });
+        DateTimeOffset before = DateTimeOffset.UtcNow;
+
+        await store.SaveSessionAsync(agent, new AgentSessionStoreKey("session-1"), await agent.CreateSessionAsync());
+
+        DateTimeOffset after = DateTimeOffset.UtcNow;
+
+        using var connection = new SingleStoreConnection(ConnectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT AgentNamespace, UpdatedAt FROM `{tableName}`";
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal("agent", reader.GetString(reader.GetOrdinal("AgentNamespace")));
+        DateTime updatedAt = reader.GetDateTime(reader.GetOrdinal("UpdatedAt"));
+        DateTime updatedAtUtc = updatedAt.Kind == DateTimeKind.Utc ? updatedAt : DateTime.SpecifyKind(updatedAt, DateTimeKind.Utc);
+        Assert.InRange(updatedAtUtc, before.UtcDateTime.AddSeconds(-2), after.UtcDateTime.AddSeconds(2));
+        Assert.False(reader.Read());
     }
 
     [Fact]
