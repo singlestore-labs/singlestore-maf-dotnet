@@ -42,6 +42,7 @@
 //    dotnet run --project SingleStore.AgentFramework.Samples -- session-store
 //
 // AIHostAgent takes the session store and calls it for each request.
+// The host identity is a partition of the session key, and every get, save, and delete uses that key.
 // The first request tells the agent your name and saves the session.
 // The second request loads that session and asks what the agent remembers.
 // DeleteSessionAsync then removes the stored session, and the third request starts empty.
@@ -63,6 +64,8 @@ internal static class SingleStoreAgentSessionStoreSample
         const string agentNamespace = "sample-agent";
         const string hostIdentity = "host-identity";
         var conversationId = Guid.NewGuid().ToString("N");
+        var sessionKey = new AgentSessionStoreKey(conversationId)
+            .WithPartition("host", hostIdentity);
 
         using var store = new SingleStoreAgentSessionStore(connectionString, agentNamespace, null);
         var agent = new AIHostAgent(
@@ -74,16 +77,16 @@ internal static class SingleStoreAgentSessionStoreSample
             store,
             hostIdentity);
 
-        AgentSession session = await agent.GetOrCreateSessionAsync(conversationId);
+        AgentSession session = await agent.GetOrCreateSessionAsync(sessionKey);
         Console.WriteLine(await agent.RunAsync("My name is Alice and I love hiking.", session));
-        await agent.SaveSessionAsync(conversationId, session);
+        await agent.SaveSessionAsync(sessionKey, session);
 
-        AgentSession resumed = await agent.GetOrCreateSessionAsync(conversationId);
+        AgentSession resumed = await agent.GetOrCreateSessionAsync(sessionKey);
         Console.WriteLine(await agent.RunAsync("What do you remember about me?", resumed));
-        await agent.SaveSessionAsync(conversationId, resumed);
+        await agent.SaveSessionAsync(sessionKey, resumed);
 
-        await store.DeleteSessionAsync(agent, new AgentSessionStoreKey(conversationId));
-        AgentSession cleared = await agent.GetOrCreateSessionAsync(conversationId);
+        await store.DeleteSessionAsync(agent, sessionKey);
+        AgentSession cleared = await agent.GetOrCreateSessionAsync(sessionKey);
         Console.WriteLine(await agent.RunAsync("What do you remember about me?", cleared));
     }
 }

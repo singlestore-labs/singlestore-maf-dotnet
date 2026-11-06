@@ -75,12 +75,14 @@ using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.Hosting;
 using SingleStore.AgentFramework;
 
+var sessionKey = new AgentSessionStoreKey(conversationId)
+    .WithPartition("host", "host-identity");
 using var store = new SingleStoreAgentSessionStore("<Connection String>", "support-agent", null);
 var agent = new AIHostAgent(innerAgent, store, "host-identity");
 
-AgentSession session = await agent.GetOrCreateSessionAsync(conversationId);
+AgentSession session = await agent.GetOrCreateSessionAsync(sessionKey);
 await agent.RunAsync("My name is Alice.", session);
-await agent.SaveSessionAsync(conversationId, session);
+await agent.SaveSessionAsync(sessionKey, session);
 ```
 
 Where `<Connection String>` has the same format as for the chat history provider. The database named in the connection string must already exist. The store creates the table on first use.
@@ -93,13 +95,13 @@ new SingleStoreAgentSessionStoreOptions
 }
 ```
 
-`agentNamespace` identifies the agent. Keep it the same across restarts, because the stored sessions are keyed by it. Each store instance serves one agent namespace.
-`conversationId` identifies one conversation. Use a different id for each conversation. The same id reads and writes the same session.
+`"support-agent"` is the store namespace. Keep it the same across restarts, because the stored sessions are keyed by it. Each store instance serves one namespace.
+`conversationId` identifies one conversation. `"host-identity"` is a partition of `sessionKey`. The store does not read the identity passed to `AIHostAgent`, so get, save, and delete all use `sessionKey`. A different conversation id or host partition addresses a different session.
 
-`DeleteSessionAsync` removes the stored session for one conversation. A missing session is left unchanged:
+`DeleteSessionAsync` removes the stored session for that key. A missing session is left unchanged:
 
 ```csharp
-await store.DeleteSessionAsync(agent, new AgentSessionStoreKey(conversationId));
+await store.DeleteSessionAsync(agent, sessionKey);
 ```
 
 See [SingleStoreAgentSessionStoreSample](SingleStore.AgentFramework.Samples/SingleStoreAgentSessionStoreSample.cs) for a usage example.
