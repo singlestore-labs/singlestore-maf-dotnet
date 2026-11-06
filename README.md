@@ -64,6 +64,48 @@ int deleted = await historyProvider.ClearMessagesAsync(session);
 
 See [SingleStoreChatHistoryProviderSample](SingleStore.AgentFramework.Samples/SingleStoreChatHistoryProviderSample.cs) for a usage example.
 
+## Agent session store
+
+`SingleStoreAgentSessionStore` stores an agent session in SingleStore so a later request can resume it.
+
+You can pass it to `AIHostAgent`. The host loads the session for a conversation, runs the agent, and saves the session again. The agent's default in-memory chat history is kept in the session, so saving the session also saves those messages.
+
+```csharp
+using Microsoft.Agents.AI;
+using Microsoft.Agents.AI.Hosting;
+using SingleStore.AgentFramework;
+
+var sessionKey = new AgentSessionStoreKey(conversationId)
+    .WithPartition("host", "host-identity");
+using var store = new SingleStoreAgentSessionStore("<Connection String>", "support-agent", null);
+var agent = new AIHostAgent(innerAgent, store, "host-identity");
+
+AgentSession session = await agent.GetOrCreateSessionAsync(sessionKey);
+await agent.RunAsync("My name is Alice.", session);
+await agent.SaveSessionAsync(sessionKey, session);
+```
+
+Where `<Connection String>` has the same format as for the chat history provider. The database named in the connection string must already exist. The store creates the table on first use.
+The default table name is `MAFAgentSession`. Set `TableName` on `SingleStoreAgentSessionStoreOptions` to use a different table:
+
+```csharp
+new SingleStoreAgentSessionStoreOptions
+{
+    TableName = "MyAgentSessions",
+}
+```
+
+`"support-agent"` is the store namespace. Keep it the same across restarts, because the stored sessions are keyed by it. Each store instance serves one namespace.
+`conversationId` identifies one conversation. `"host-identity"` is a partition of `sessionKey`. The store does not read the identity passed to `AIHostAgent`, so get, save, and delete all use `sessionKey`. A different conversation id or host partition addresses a different session.
+
+`DeleteSessionAsync` removes the stored session for that key. A missing session is left unchanged:
+
+```csharp
+await store.DeleteSessionAsync(agent, sessionKey);
+```
+
+See [SingleStoreAgentSessionStoreSample](SingleStore.AgentFramework.Samples/SingleStoreAgentSessionStoreSample.cs) for a usage example.
+
 ## Release process
 
 Releasing a new version takes two steps.

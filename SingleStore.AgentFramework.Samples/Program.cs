@@ -3,6 +3,7 @@
 var samples = new Dictionary<string, Func<Task>>(StringComparer.OrdinalIgnoreCase)
 {
     ["chat-history"] = SingleStoreChatHistoryProviderSample.RunAsync,
+    ["session-store"] = SingleStoreAgentSessionStoreSample.RunAsync,
 };
 
 if (args.Length != 1 || !samples.TryGetValue(args[0], out var run))
