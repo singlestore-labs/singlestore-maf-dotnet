@@ -10,7 +10,7 @@ public sealed class SingleStoreCheckpointStoreTests : ConformanceTestBase
     [Fact]
     public async Task CreateThenRetrieve_RestoresValueAsync()
     {
-        var store = new SingleStoreCheckpointStore(
+        using var store = new SingleStoreCheckpointStore(
             ConnectionString,
             new SingleStoreCheckpointStoreOptions { TableName = "CreateThenRetrieve_RestoresValueAsync" });
 
@@ -25,7 +25,7 @@ public sealed class SingleStoreCheckpointStoreTests : ConformanceTestBase
     [Fact]
     public async Task RetrieveCheckpointAsync_MissingCheckpoint_ThrowsAsync()
     {
-        var store = new SingleStoreCheckpointStore(
+        using var store = new SingleStoreCheckpointStore(
             ConnectionString,
             new SingleStoreCheckpointStoreOptions { TableName = "RetrieveCheckpointAsync_MissingCheckpoint_ThrowsAsync" });
 
@@ -36,7 +36,7 @@ public sealed class SingleStoreCheckpointStoreTests : ConformanceTestBase
     [Fact]
     public async Task RetrieveIndexAsync_ReturnsCheckpointsInCreateOrderAsync()
     {
-        var store = new SingleStoreCheckpointStore(
+        using var store = new SingleStoreCheckpointStore(
             ConnectionString,
             new SingleStoreCheckpointStoreOptions { TableName = "RetrieveIndexAsync_ReturnsCheckpointsInCreateOrderAsync" });
         var expected = new List<string>(20);
@@ -57,7 +57,7 @@ public sealed class SingleStoreCheckpointStoreTests : ConformanceTestBase
     [Fact]
     public async Task RetrieveIndexAsync_MissingSession_ReturnsEmptyAsync()
     {
-        var store = new SingleStoreCheckpointStore(
+        using var store = new SingleStoreCheckpointStore(
             ConnectionString,
             new SingleStoreCheckpointStoreOptions { TableName = "RetrieveIndexAsync_MissingSession_ReturnsEmptyAsync" });
 
@@ -69,7 +69,7 @@ public sealed class SingleStoreCheckpointStoreTests : ConformanceTestBase
     [Fact]
     public async Task RetrieveIndexAsync_WithParent_ReturnsOnlyChildrenAsync()
     {
-        var store = new SingleStoreCheckpointStore(
+        using var store = new SingleStoreCheckpointStore(
             ConnectionString,
             new SingleStoreCheckpointStoreOptions { TableName = "RetrieveIndexAsync_WithParent_ReturnsOnlyChildrenAsync" });
         CheckpointInfo root = await store.CreateCheckpointAsync("session-1", Value("root"));

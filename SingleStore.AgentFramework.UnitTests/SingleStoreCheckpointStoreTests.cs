@@ -10,7 +10,10 @@ public sealed class SingleStoreCheckpointStoreTests
     [Fact]
     public void Constructor_NullConnectionString_Throws()
     {
-        var exception = Assert.Throws<ArgumentNullException>(() => new SingleStoreCheckpointStore(null!, null));
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+        {
+            using var store = new SingleStoreCheckpointStore(null!, null);
+        });
 
         Assert.Equal("connectionString", exception.ParamName);
     }
@@ -29,12 +32,24 @@ public sealed class SingleStoreCheckpointStoreTests
     [InlineData("   ")]
     public async Task CreateCheckpointAsync_MissingSessionId_ThrowsAsync(string? sessionId)
     {
-        var store = new SingleStoreCheckpointStore(ConnectionString, null);
+        using var store = new SingleStoreCheckpointStore(ConnectionString, null);
 
         var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
             store.CreateCheckpointAsync(sessionId!, JsonSerializer.SerializeToElement(new { marker = "saved" })).AsTask());
 
         Assert.Equal("sessionId", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task CreateCheckpointAsync_ParentFromAnotherSession_ThrowsAsync()
+    {
+        using var store = new SingleStoreCheckpointStore(ConnectionString, null);
+        var parent = new CheckpointInfo("other-session", "parent-checkpoint");
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            store.CreateCheckpointAsync("session", JsonSerializer.SerializeToElement(new { marker = "saved" }), parent).AsTask());
+
+        Assert.Equal("parent", exception.ParamName);
     }
 
     [Theory]
@@ -43,7 +58,7 @@ public sealed class SingleStoreCheckpointStoreTests
     [InlineData("   ")]
     public async Task RetrieveCheckpointAsync_MissingSessionId_ThrowsAsync(string? sessionId)
     {
-        var store = new SingleStoreCheckpointStore(ConnectionString, null);
+        using var store = new SingleStoreCheckpointStore(ConnectionString, null);
 
         var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
             store.RetrieveCheckpointAsync(sessionId!, new CheckpointInfo("session", "checkpoint")).AsTask());
@@ -54,7 +69,7 @@ public sealed class SingleStoreCheckpointStoreTests
     [Fact]
     public async Task RetrieveCheckpointAsync_NullKey_ThrowsAsync()
     {
-        var store = new SingleStoreCheckpointStore(ConnectionString, null);
+        using var store = new SingleStoreCheckpointStore(ConnectionString, null);
 
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
             store.RetrieveCheckpointAsync("session", null!).AsTask());
@@ -68,7 +83,7 @@ public sealed class SingleStoreCheckpointStoreTests
     [InlineData("   ")]
     public async Task RetrieveIndexAsync_MissingSessionId_ThrowsAsync(string? sessionId)
     {
-        var store = new SingleStoreCheckpointStore(ConnectionString, null);
+        using var store = new SingleStoreCheckpointStore(ConnectionString, null);
 
         var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
             store.RetrieveIndexAsync(sessionId!).AsTask());

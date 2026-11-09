@@ -41,6 +41,11 @@ public sealed class SingleStoreCheckpointStore : JsonCheckpointStore, IDisposabl
             throw new ArgumentException("Cannot be null or whitespace", nameof(sessionId));
         }
 
+        if (parent is not null && parent.SessionId != sessionId)
+        {
+            throw new ArgumentException("The parent checkpoint must belong to the same session.", nameof(parent));
+        }
+
         var checkpointId = Guid.NewGuid().ToString("N");
         var checkpointInfo = new CheckpointInfo(sessionId, checkpointId);
 
@@ -95,9 +100,10 @@ public sealed class SingleStoreCheckpointStore : JsonCheckpointStore, IDisposabl
 
         var collection = await _table.GetCollectionAsync().ConfigureAwait(false);
 
+        var parentId = withParent?.CheckpointId;
         Expression<Func<CheckpointStoreItem, bool>> filter = withParent is null ? 
             checkpoint => checkpoint.SessionId == sessionId :
-            checkpoint => checkpoint.SessionId == sessionId && checkpoint.ParentCheckpointId == withParent.CheckpointId;
+            checkpoint => checkpoint.SessionId == sessionId && checkpoint.ParentCheckpointId == parentId;
         
         return await collection
             .GetAsync(
