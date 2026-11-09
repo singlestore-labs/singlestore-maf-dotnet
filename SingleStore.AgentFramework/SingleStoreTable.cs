@@ -17,7 +17,7 @@ internal sealed class SingleStoreTable<TRecord> : IDisposable
         _collection = _vectorStore.GetCollection<string, TRecord>(tableName);
     }
 
-    public async Task<VectorStoreCollection<string, TRecord>> GetCollectionAsync(CancellationToken cancellationToken)
+    public async Task<VectorStoreCollection<string, TRecord>> GetCollectionAsync(CancellationToken cancellationToken = default)
     {
         if (_collectionInitialized)
         {

@@ -106,6 +106,47 @@ await store.DeleteSessionAsync(agent, sessionKey);
 
 See [SingleStoreAgentSessionStoreSample](SingleStore.AgentFramework.Samples/SingleStoreAgentSessionStoreSample.cs) for a usage example.
 
+## Checkpoint store
+
+`SingleStoreCheckpointStore` stores workflow checkpoints in SingleStore so a later run can resume from any completed step.
+
+You can wrap it in a `CheckpointManager` and pass it when running a workflow. The manager automatically writes a checkpoint at the end of each step.
+
+```csharp
+using Microsoft.Agents.AI.Workflows;
+using SingleStore.AgentFramework;
+
+using var store = new SingleStoreCheckpointStore("<Connection String>", null);
+var checkpointManager = CheckpointManager.CreateJson(store);
+
+// Start a workflow run and collect checkpoints as steps complete
+await using StreamingRun run = await InProcessExecution.RunStreamingAsync(
+    workflow,
+    input,
+    checkpointManager,
+    sessionId);
+
+// Later, resume execution from a saved checkpoint
+await using StreamingRun resumed = await InProcessExecution.ResumeStreamingAsync(
+    workflow,
+    savedCheckpoint,
+    checkpointManager);
+```
+
+Where `<Connection String>` has the same format as for the chat history provider. The database named in the connection string must already exist. The store creates the table on first use.
+The default table name is `MAFCheckpoint`. Set `TableName` on `SingleStoreCheckpointStoreOptions` to use a different table:
+
+```csharp
+new SingleStoreCheckpointStoreOptions
+{
+    TableName = "MyCheckpoints",
+}
+```
+
+`sessionId` groups checkpoints that belong to the same workflow run. When rebuilding a workflow for resumption, ensure any agents use the same `Id` (and `Name`, if set) so their state maps to the checkpoint.
+
+See [SingleStoreCheckpointStoreSample](SingleStore.AgentFramework.Samples/SingleStoreCheckpointStoreSample.cs) for a usage example.
+
 ## Release process
 
 Releasing a new version takes two steps.
