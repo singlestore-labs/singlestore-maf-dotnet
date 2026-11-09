@@ -39,13 +39,18 @@ public sealed class SingleStoreCheckpointStoreTests : ConformanceTestBase
         var store = new SingleStoreCheckpointStore(
             ConnectionString,
             new SingleStoreCheckpointStoreOptions { TableName = "RetrieveIndexAsync_ReturnsCheckpointsInCreateOrderAsync" });
-        CheckpointInfo first = await store.CreateCheckpointAsync("session-1", Value("first"));
-        CheckpointInfo second = await store.CreateCheckpointAsync("session-1", Value("second"));
+        var expected = new List<string>(20);
+        for (int i = 0; i < 20; i++)
+        {
+            CheckpointInfo created = await store.CreateCheckpointAsync("session-1", Value($"step-{i}"));
+            expected.Add(created.CheckpointId);
+        }
+
         await store.CreateCheckpointAsync("session-2", Value("other"));
 
         CheckpointInfo[] index = (await store.RetrieveIndexAsync("session-1")).ToArray();
 
-        Assert.Equal([first.CheckpointId, second.CheckpointId], index.Select(item => item.CheckpointId));
+        Assert.Equal(expected, index.Select(item => item.CheckpointId));
         Assert.All(index, item => Assert.Equal("session-1", item.SessionId));
     }
 

@@ -68,6 +68,7 @@ internal static class SingleStoreCheckpointStoreSample
         using var store = new SingleStoreCheckpointStore(connectionString, null);
         var checkpointManager = CheckpointManager.CreateJson(store);
         var checkpoints = new List<CheckpointInfo>();
+        int? checkpointsBeforeWriter = null;
 
         await using (StreamingRun run = await InProcessExecution.RunStreamingAsync(
             BuildWorkflow(chatClient),
@@ -90,23 +91,25 @@ internal static class SingleStoreCheckpointStoreSample
                         break;
                     case AgentResponseEvent response:
                         Console.WriteLine($"{response.ExecutorId}: {response.Response}");
+                        if (checkpointsBeforeWriter is null && response.ExecutorId == WriterId)
+                        {
+                            checkpointsBeforeWriter = checkpoints.Count;
+                        }
                         break;
                     case ExecutorFailedEvent failed:
-                        Console.Error.WriteLine(failed.Data);
-                        return;
+                        throw failed.Data ?? new InvalidOperationException($"Executor '{failed.ExecutorId}' failed.");
                     case WorkflowErrorEvent error:
-                        Console.Error.WriteLine(error.Exception);
-                        return;
+                        throw error.Exception ?? new InvalidOperationException("The workflow failed.");
                 }
             }
         }
 
-        if (checkpoints.Count == 0)
+        if (checkpointsBeforeWriter is not int writerIndex || writerIndex >= checkpoints.Count)
         {
-            throw new InvalidOperationException("The workflow did not save a checkpoint.");
+            throw new InvalidOperationException("The workflow did not save a checkpoint after the writer.");
         }
 
-        CheckpointInfo writerCheckpoint = checkpoints[0];
+        CheckpointInfo writerCheckpoint = checkpoints[writerIndex];
 
         using var resumedStore = new SingleStoreCheckpointStore(connectionString, null);
         var resumedManager = CheckpointManager.CreateJson(resumedStore);
@@ -120,11 +123,9 @@ internal static class SingleStoreCheckpointStoreSample
                     Console.WriteLine($"Resumed {response.ExecutorId}: {response.Response}");
                     break;
                 case ExecutorFailedEvent failed:
-                    Console.Error.WriteLine(failed.Data);
-                    return;
+                    throw failed.Data ?? new InvalidOperationException($"Executor '{failed.ExecutorId}' failed.");
                 case WorkflowErrorEvent error:
-                    Console.Error.WriteLine(error.Exception);
-                    return;
+                    throw error.Exception ?? new InvalidOperationException("The workflow failed.");
             }
         }
     }

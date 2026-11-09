@@ -12,6 +12,9 @@ namespace SingleStore.AgentFramework;
 /// </summary>
 public sealed class SingleStoreCheckpointStore : JsonCheckpointStore, IDisposable
 {
+    private static readonly object TimestampLock = new();
+    private static DateTimeOffset _lastTimestamp = DateTimeOffset.MinValue;
+
     private readonly SingleStoreTable<CheckpointStoreItem> _table;
 
     /// <summary>
@@ -48,7 +51,7 @@ public sealed class SingleStoreCheckpointStore : JsonCheckpointStore, IDisposabl
             CheckpointId = checkpointId,
             Value = value.GetRawText(),
             ParentCheckpointId = parent?.CheckpointId,
-            Timestamp = DateTimeOffset.UtcNow
+            Timestamp = GetNextTimestamp()
         };
         
         var collection = await _table.GetCollectionAsync().ConfigureAwait(false);
@@ -112,6 +115,18 @@ public sealed class SingleStoreCheckpointStore : JsonCheckpointStore, IDisposabl
         _table.Dispose();
     }
 
+    // The column is datetime(6), so two checkpoints must differ by at least one microsecond (10 ticks) to keep their order.
+    private static DateTimeOffset GetNextTimestamp()
+    {
+        lock (TimestampLock)
+        {
+            var earliest = _lastTimestamp.AddTicks(10);
+            var now = DateTimeOffset.UtcNow;
+            _lastTimestamp = now > earliest ? now : earliest;
+            return _lastTimestamp;
+        }
+    }
+
     /// <summary>Represents a checkpoint stored in SingleStore.</summary>
     private sealed class CheckpointStoreItem
     {
@@ -125,6 +140,6 @@ public sealed class SingleStoreCheckpointStore : JsonCheckpointStore, IDisposabl
 
         [VectorStoreData(IsIndexed = true)] public string? ParentCheckpointId { get; set; }
 
-        [VectorStoreData] public DateTimeOffset Timestamp { get; set; }
+        [VectorStoreData(IsIndexed = true)] public DateTimeOffset Timestamp { get; set; }
     }
 }
