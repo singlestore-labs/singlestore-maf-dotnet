@@ -64,6 +64,52 @@ int deleted = await historyProvider.ClearMessagesAsync(session);
 
 See [SingleStoreChatHistoryProviderSample](SingleStore.AgentFramework.Samples/SingleStoreChatHistoryProviderSample.cs) for a usage example.
 
+## Chat history memory
+
+`ChatHistoryMemoryProvider` stores an agent's messages in a vector index and searches them when answering a later turn. Matching messages from the configured search scope are added to the prompt.
+
+This uses `SingleStoreVectorStore` from the [SingleStore Semantic Kernel connector](https://www.nuget.org/packages/SingleStore.SemanticKernel) and `ChatHistoryMemoryProvider` from [Microsoft Agent Framework](https://www.nuget.org/packages/Microsoft.Agents.AI). Install `SingleStore.SemanticKernel`, and install `Microsoft.Agents.AI` when the project does not already reference it. `SingleStore.AgentFramework` is not required.
+
+```dotnetcli
+dotnet add package SingleStore.SemanticKernel --prerelease
+dotnet add package Microsoft.Agents.AI
+```
+
+```csharp
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
+using SingleStore.SemanticKernel;
+
+using var vectorStore = new SingleStoreVectorStore(
+    "<Connection String>",
+    new SingleStoreVectorStoreOptions
+    {
+        EmbeddingGenerator = embeddingGenerator,
+    });
+using var memoryProvider = new ChatHistoryMemoryProvider(
+    vectorStore,
+    collectionName: "ChatHistoryMemory",
+    vectorDimensions: 768,
+    _ => new ChatHistoryMemoryProvider.State(
+        storageScope: new() { UserId = userId, SessionId = Guid.NewGuid().ToString("N") },
+        searchScope: new() { UserId = userId }));
+
+AIAgent agent = chatClient.AsAIAgent(new ChatClientAgentOptions
+{
+    AIContextProviders = [memoryProvider],
+});
+```
+
+Where `<Connection String>` has the same format as for the chat history provider. The database named in the connection string must already exist. The provider creates the `ChatHistoryMemory` collection on first use.
+
+`embeddingGenerator` produces the vectors for each message. `vectorDimensions` must be the number of dimensions that generator returns. `768` matches `nomic-embed-text`.
+
+`storageScope` is written onto each stored message. `searchScope` selects which of those messages a search can return. Both scopes can set any combination of `ApplicationId`, `AgentId`, `UserId`, and `SessionId`, and only the values you set are used as filters. Leave `searchScope` unset to search with `storageScope`.
+
+The example above stores each session separately for one user, and searches every session for that user. A search returns a message only when each value set on `searchScope` equals the value written from `storageScope`. Messages stored without `AgentId` or `ApplicationId` are left out of a search that sets either field.
+
+See [SingleStoreChatHistoryMemorySample](SingleStore.AgentFramework.Samples/SingleStoreChatHistoryMemorySample.cs) for a usage example.
+
 ## Agent session store
 
 `SingleStoreAgentSessionStore` stores an agent session in SingleStore so a later request can resume it.

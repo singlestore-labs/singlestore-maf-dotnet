@@ -11,6 +11,7 @@
 //
 //    docker run -d --name singlestoredb-dev \
 //        -e ROOT_PASSWORD=password \
+//        --platform linux/amd64 \
 //        -p 127.0.0.1:3306:3306 -p 127.0.0.1:8080:8080 \
 //        ghcr.io/singlestore-labs/singlestoredb-dev:latest
 //
