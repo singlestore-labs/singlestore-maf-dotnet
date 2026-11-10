@@ -1,5 +1,6 @@
 using Microsoft.Extensions.VectorData;
 using SingleStore.SemanticKernel;
+using SingleStoreConnector;
 
 namespace SingleStore.AgentFramework;
 
@@ -41,6 +42,20 @@ internal sealed class SingleStoreTable<TRecord> : IDisposable
         {
             _collectionInitializationLock.Release();
         }
+    }
+
+    public async ValueTask<SingleStoreConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
+    {
+        var collection = await GetCollectionAsync(cancellationToken).ConfigureAwait(false);
+        var dataSource = (SingleStoreDataSource)collection.GetService(typeof(SingleStoreDataSource))!;
+        return await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<string> GetSqlTableNameAsync(CancellationToken cancellationToken = default)
+    {
+        var collection = await GetCollectionAsync(cancellationToken).ConfigureAwait(false);
+        var metadata = (VectorStoreCollectionMetadata)collection.GetService(typeof(VectorStoreCollectionMetadata))!;
+        return $"{Utils.QuoteIdentifier(metadata.VectorStoreName!)}.{Utils.QuoteIdentifier(metadata.CollectionName!)}";
     }
 
     public void Dispose()
