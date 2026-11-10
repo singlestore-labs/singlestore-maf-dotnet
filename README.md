@@ -68,10 +68,11 @@ See [SingleStoreChatHistoryProviderSample](SingleStore.AgentFramework.Samples/Si
 
 `ChatHistoryMemoryProvider` stores an agent's messages in a vector index and searches them when answering a later turn. Matching messages from the configured search scope are added to the prompt.
 
-This uses `SingleStoreVectorStore` from the [SingleStore Semantic Kernel connector](https://www.nuget.org/packages/SingleStore.SemanticKernel). Installing that package is enough. `SingleStore.AgentFramework` is not required.
+This uses `SingleStoreVectorStore` from the [SingleStore Semantic Kernel connector](https://www.nuget.org/packages/SingleStore.SemanticKernel) and `ChatHistoryMemoryProvider` from [Microsoft Agent Framework](https://www.nuget.org/packages/Microsoft.Agents.AI). Install `SingleStore.SemanticKernel`, and install `Microsoft.Agents.AI` when the project does not already reference it. `SingleStore.AgentFramework` is not required.
 
 ```dotnetcli
-dotnet add package SingleStore.SemanticKernel
+dotnet add package SingleStore.SemanticKernel --prerelease
+dotnet add package Microsoft.Agents.AI
 ```
 
 ```csharp
@@ -105,7 +106,7 @@ Where `<Connection String>` has the same format as for the chat history provider
 
 `storageScope` is written onto each stored message. `searchScope` selects which of those messages a search can return. Both scopes can set any combination of `ApplicationId`, `AgentId`, `UserId`, and `SessionId`, and only the values you set are used as filters. Leave `searchScope` unset to search with `storageScope`.
 
-The example above stores each session separately for one user, and searches every session for that user. Set `SessionId` on the search scope to stay inside one session, or set `AgentId` or `ApplicationId` to limit results to that agent or application.
+The example above stores each session separately for one user, and searches every session for that user. A search returns a message only when each value set on `searchScope` equals the value written from `storageScope`. Messages stored without `AgentId` or `ApplicationId` are left out of a search that sets either field.
 
 See [SingleStoreChatHistoryMemorySample](SingleStore.AgentFramework.Samples/SingleStoreChatHistoryMemorySample.cs) for a usage example.
 
