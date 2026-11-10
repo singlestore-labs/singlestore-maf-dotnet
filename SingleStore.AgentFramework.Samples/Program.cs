@@ -5,6 +5,7 @@ var samples = new Dictionary<string, Func<Task>>(StringComparer.OrdinalIgnoreCas
     ["chat-history"] = SingleStoreChatHistoryProviderSample.RunAsync,
     ["session-store"] = SingleStoreAgentSessionStoreSample.RunAsync,
     ["checkpoint-store"] = SingleStoreCheckpointStoreSample.RunAsync,
+    ["file-store"] = SingleStoreAgentFileStoreSample.RunAsync,
 };
 
 if (args.Length != 1 || !samples.TryGetValue(args[0], out var run))

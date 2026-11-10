@@ -147,6 +147,43 @@ new SingleStoreCheckpointStoreOptions
 
 See [SingleStoreCheckpointStoreSample](SingleStore.AgentFramework.Samples/SingleStoreCheckpointStoreSample.cs) for a usage example.
 
+## Agent file store
+
+`SingleStoreAgentFileStore` stores an agent's files in SingleStore so a later conversation can read them.
+
+You can pass it to `FileMemoryProvider`. The provider gives the agent tools that write and read those files, and it adds the saved memories to the next turn.
+
+```csharp
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
+using SingleStore.AgentFramework;
+
+const string workingFolder = "users/alice";
+using var store = new SingleStoreAgentFileStore("<Connection String>", null);
+using var fileMemoryProvider = new FileMemoryProvider(
+    store,
+    _ => new FileMemoryState { WorkingFolder = workingFolder });
+
+AIAgent agent = chatClient.AsAIAgent(new ChatClientAgentOptions
+{
+    AIContextProviders = [fileMemoryProvider],
+});
+```
+
+Where `<Connection String>` has the same format as for the chat history provider. The database named in the connection string must already exist. The store creates the table on first use.
+The default table name is `MAFAgentFile`. Set `TableName` on `SingleStoreAgentFileStoreOptions` to use a different table:
+
+```csharp
+new SingleStoreAgentFileStoreOptions
+{
+    TableName = "MyAgentFiles",
+}
+```
+
+`workingFolder` is the directory the provider uses for storing memories. File names passed to the tools are relative to that folder.
+
+See [SingleStoreAgentFileStoreSample](SingleStore.AgentFramework.Samples/SingleStoreAgentFileStoreSample.cs) for a usage example.
+
 ## Release process
 
 Releasing a new version takes two steps.
