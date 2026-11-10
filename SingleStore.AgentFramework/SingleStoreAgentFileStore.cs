@@ -104,7 +104,7 @@ public sealed class SingleStoreAgentFileStore : AgentFileStore, IDisposable
         command.Parameters.AddWithValue("@likePrefix", EscapeLike(prefix));
         
         var entries = new List<FileStoreEntry>();
-        await using SingleStoreDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
+        await using SingleStoreDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken))
         {
             entries.Add(new FileStoreEntry(reader.GetString("name"), reader.GetBoolean("is_dir") ? FileStoreEntry.Directory : FileStoreEntry.File));
@@ -156,7 +156,7 @@ public sealed class SingleStoreAgentFileStore : AgentFileStore, IDisposable
         command.Parameters.AddWithValue("@recursive", recursive ? 1 : 0);
         
         var entries = new List<string>();
-        await using SingleStoreDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
+        await using SingleStoreDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken))
         {
             entries.Add(reader.GetString("relative_path"));
