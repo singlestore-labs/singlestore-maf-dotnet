@@ -1,0 +1,5 @@
+business_justification: >
+  This repository contains open-source integrations between SingleStore and the Microsoft Agent Framework. 
+  It does not contain any proprietary SingleStore information.
+license: Apache-2.0
+primary_contact: AdalbertMemSQL
