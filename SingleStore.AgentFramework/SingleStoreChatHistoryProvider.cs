@@ -111,16 +111,13 @@ public sealed class SingleStoreChatHistoryProvider : ChatHistoryProvider, IDispo
     public async Task<int> ClearMessagesAsync(AgentSession? session, CancellationToken cancellationToken = default)
     {
         var state = _sessionState.GetOrInitializeState(session);
-        var collection = await _table.GetCollectionAsync(cancellationToken).ConfigureAwait(false);
 
         // TODO: Implement filtered DeleteAsync at the Semantic Kernel layer.
-        var metadata = (VectorStoreCollectionMetadata)collection.GetService(typeof(VectorStoreCollectionMetadata))!;
-        var dataSource = (SingleStoreDataSource)collection.GetService(typeof(SingleStoreDataSource))!;
-
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var tableName = await _table.GetSqlTableNameAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await _table.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText =
-            $"DELETE FROM {Utils.QuoteIdentifier(metadata.VectorStoreName!)}.{Utils.QuoteIdentifier(metadata.CollectionName!)} WHERE {Utils.QuoteIdentifier(nameof(ChatHistoryItem.SessionId))} = @sessionId";
+            $"DELETE FROM {tableName} WHERE {Utils.QuoteIdentifier(nameof(ChatHistoryItem.SessionId))} = @sessionId";
         command.Parameters.AddWithValue("@sessionId", state.SessionDbKey);
 
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
